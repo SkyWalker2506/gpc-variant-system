@@ -152,6 +152,32 @@
     fire('change', { type: 'revert-all', typeId: typeId, variantId: variantId });
   }
 
+  // ---------- asset-override parent-chain resolver ----------
+  // resolveAssetProp(assetId, prop, assetOverrides, manifestParents)
+  //   assetId        — e.g. "assets:sliced:balls:ball-05"
+  //   prop           — e.g. "colliders" | "pivot"
+  //   assetOverrides — object from localStorage gpc_asset_overrides
+  //   manifestParents— map of assetId -> parentId (from manifest.overrides "parent" field)
+  //
+  // Returns { value, fromId } where fromId is the asset that supplied the value,
+  // or { value: undefined, fromId: null } if nothing found.
+  function resolveAssetProp(assetId, prop, assetOverrides, manifestParents) {
+    var visited = {};
+    var current = assetId;
+    while (current && !visited[current]) {
+      visited[current] = true;
+      var ovr = assetOverrides && assetOverrides[current];
+      if (ovr && ovr[prop] !== undefined && ovr[prop] !== null) {
+        // For arrays, only treat non-empty arrays as "found"
+        if (!Array.isArray(ovr[prop]) || ovr[prop].length > 0) {
+          return { value: ovr[prop], fromId: current };
+        }
+      }
+      current = manifestParents && manifestParents[current];
+    }
+    return { value: undefined, fromId: null };
+  }
+
   // ---------- events ----------
   function on(evt, cb) {
     if (!listeners[evt]) listeners[evt] = [];
@@ -512,6 +538,7 @@
     load: load,
     on: on,
     mountEditor: mountEditor,
+    resolveAssetProp: resolveAssetProp,
     _store: function () { return store; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

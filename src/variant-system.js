@@ -494,6 +494,49 @@
     };
   }
 
+  // ---------- gpc_asset_overrides integration ----------
+  // resolveAssetProp: walks the manifestParents chain to find the first
+  // gpc_asset_overrides entry that defines `prop`.
+  // Returns { value, fromId } — value is undefined if nothing found.
+  function resolveAssetProp(assetId, prop, allOverrides, manifestParents) {
+    var visited = {};
+    var current = assetId;
+    while (current && !visited[current]) {
+      visited[current] = true;
+      var ovr = allOverrides[current] || {};
+      var val = ovr[prop];
+      if (val !== undefined && val !== null &&
+          (!Array.isArray(val) || val.length > 0)) {
+        return { value: val, fromId: current };
+      }
+      current = manifestParents && manifestParents[current];
+    }
+    return { value: undefined, fromId: null };
+  }
+
+  // getAssetOverride(name, manifestParents?): returns the merged override
+  // object for an asset, walking the parent chain for any missing props.
+  // Props present in the asset's own override always win.
+  // manifestParents: { assetId -> parentId } (optional)
+  function getAssetOverride(assetId, manifestParents) {
+    var allOverrides = {};
+    try {
+      var raw = global.localStorage && global.localStorage.getItem('gpc_asset_overrides');
+      allOverrides = raw ? JSON.parse(raw) : {};
+    } catch (e) {}
+    var PROPS = ['pivot', 'colliders', 'anchor', 'groundYOffset'];
+    var result = Object.assign({}, allOverrides[assetId] || {});
+    PROPS.forEach(function (prop) {
+      if (result[prop] !== undefined && result[prop] !== null &&
+          (!Array.isArray(result[prop]) || result[prop].length > 0)) return; // own override present
+      var resolved = resolveAssetProp(assetId, prop, allOverrides, manifestParents || {});
+      if (resolved.value !== undefined) {
+        result[prop] = resolved.value;
+      }
+    });
+    return result;
+  }
+
   // ---------- public ----------
   load();
   global.VariantSystem = {
@@ -512,6 +555,8 @@
     load: load,
     on: on,
     mountEditor: mountEditor,
+    resolveAssetProp: resolveAssetProp,
+    getAssetOverride: getAssetOverride,
     _store: function () { return store; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
